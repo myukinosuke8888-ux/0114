@@ -115,6 +115,13 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
  .boom{animation:bm .9s ease-out forwards}@keyframes bm{0%{transform:scale(.2);opacity:0}20%{transform:scale(1.15);opacity:1}100%{transform:scale(1);opacity:1}}
  .shake{animation:sh .4s}@keyframes sh{25%{transform:translate(-6px,3px)}50%{transform:translate(5px,-4px)}75%{transform:translate(-3px,2px)}}
 }
+.grade{display:flex;align-items:center;justify-content:center;gap:14px;text-align:left;font-size:14px;color:var(--mute);line-height:1.4}
+.grade b{font:400 64px/1 "Dela Gothic One";color:var(--gold);text-shadow:3px 3px 0 var(--red)}
+.grade em{font-style:normal;color:#7fe08a;font-weight:800}
+.grade.gS b{color:#fff;text-shadow:3px 3px 0 var(--red),6px 6px 0 var(--gold)}
+.grade.gD b,.grade.gE b{color:var(--mute);text-shadow:2px 2px 0 #000}
+.gb{font:400 22px/1 "Dela Gothic One";font-style:normal;color:var(--gold)}
+.gb.gS{color:#fff;text-shadow:2px 2px 0 var(--red)}
 .mute{position:fixed;top:10px;right:10px;z-index:8;height:40px;min-width:64px;border:0;border-radius:20px;background:#3a2c20cc;color:var(--ink);font:800 13px "M PLUS Rounded 1c";cursor:pointer;box-shadow:0 2px 0 #000}
 .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .modes button.big{height:auto;min-height:72px;padding:8px 4px;font-size:17px;line-height:1.2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
@@ -356,6 +363,12 @@ const isLocal=()=>CFG.mode==='local';
 const NM=()=>isLocal()?['P1','P2']:['あなた','敵'];
 const modeLabel=()=>CFG.mode==='tower'?`試練の塔 ${CFG.floor}F ${CFG.name}`:isLocal()?'ローカル対戦（1台で2人）':`エンドレス（レート ${RATE}）`;
 let S={};
+/* クリア評価：勝った側が指した手数だけで決まる（盤面の強さは無関係） */
+const GRADES=[['S',6],['A',10],['B',15],['C',22],['D',32],['E',1e9]];
+const gradeOf=n=>GRADES.find(([,m])=>n<=m)[0];
+const GKEY='dopagaki-grades';
+let BEST={};try{BEST=JSON.parse(store.get(GKEY,'{}'))||{}}catch(e){BEST={}}
+const better=(a,b)=>!b||'SABCDE'.indexOf(a)<'SABCDE'.indexOf(b);
 
 function title(){
   stopTimer();stopClock();clearOverlays();
@@ -373,6 +386,7 @@ function title(){
   <li>両方積み終わったら対局。先に積み終わった方が先手</li>
   <li>対局は<b>1手15秒</b>（塔の上の階は短い）。過ぎると<b>爆発して負け</b></li>
   <li>♟は前に進み斜め前を取る。敵陣で♛に成れる。♞は8方向に跳ぶ</li>
+  <li>勝つと<b>クリア評価 S〜E</b>。少ない手数で勝つほど高い（S:6手以内 A:10 B:15 C:22 D:32）</li>
   <li>ローカル対戦はP1→P2の順に積む。速く積み終わった方が先手。対局中は手番の人の向きに盤が回る</li></ol></div>
   <div class="card"><b>駒の戦力</b><div class="stats" style="justify-content:flex-start;margin-top:4px">${['FU','PO','KY','KE','GI','KI','NI','KA','HI','QU'].map(t=>`<span>${KJ[t]}<b>${VAL[t]}</b></span>`).join('')}</div>
   <p style="margin:8px 0 0;font-size:14px;color:var(--mute)">エンドレスはレート戦。自陣の駒の合計が戦力で、戦力が低い陣形で強い陣形に勝つと大きくレートが上がる。負けたときはその逆。投了と爆発も負け。</p></div>`;
@@ -388,7 +402,7 @@ function towerScreen(){
   const rows=FLOORS.slice().reverse().map(f=>{
     const open=f.floor<=CLEAR+1,done=f.floor<=CLEAR;
     const btn=`<button class="fl ${done?'done':''} ${open&&!done?'now':''}" data-f="${f.floor}" ${open?'':'disabled'}>
-      <span class="fn">${f.floor}F</span><span class="fm"><b>${f.name}</b><small>${open?f.txt:'下の階をクリアすると開く'}</small></span><span class="fs">${done?'クリア':open?'挑戦':'未開放'}</span></button>`;
+      <span class="fn">${f.floor}F</span><span class="fm"><b>${f.name}</b><small>${open?f.txt:'下の階をクリアすると開く'}</small></span><span class="fs">${done?(BEST['t'+f.floor]?`<i class="gb g${BEST['t'+f.floor]}">${BEST['t'+f.floor]}</i>`:'クリア'):open?'挑戦':'未開放'}</span></button>`;
     return btn+(TIERS[f.floor]?`<div class="tier">${TIERS[f.floor]}</div>`:'');
   }).join('');
   app.innerHTML=`<h1 class="s">試練の塔</h1><p class="sub">全${FLOORS.length}階。勝つと1つ上の階へ。八冠を倒せ。</p>
@@ -547,7 +561,7 @@ function endBuild(){
   S.B=B;S.hands=[{},{}];S.sel=null;S.last=null;S.tally=[tally(0),tally(1)];
   S.human=[true,isLocal()];S.view=0;
   S.pow=[power(B,0),power(B,1)];S.stake=CFG.mode==='endless'?stakes(S.pow[0],S.pow[1]):null;S.rated=false;
-  S.turn=S.first;S.hist=[winProb()];
+  S.turn=S.first;S.hist=[winProb()];S.moves=[0,0];
   startBattle();
 }
 
@@ -673,7 +687,7 @@ function aiMove(){
 function doMove(s,m){
   stopClock();
   document.querySelectorAll('.overlay').forEach(e=>e.remove());
-  const nm=NM(),u=apply(S.B,S.hands,s,m);
+  const nm=NM(),u=apply(S.B,S.hands,s,m);S.moves[s]++;
   sfx(u.cap?'cap':'koma');if(m.pr)setTimeout(()=>sfx('prom'),80);
   S.last=[m.tr,m.tc];S.sel=null;S.turn=1-s;
   if(killed(S.B,u,s))return finish(s,isLocal()?`${nm[s]}が王もキングも取った！`:s===0?'王もキングも取った！':'王もキングも取られた…');
@@ -721,10 +735,17 @@ function finish(w,why){
     nextF=FLOORS[CFG.floor]||null;
     tw=`<div class="rate"><span>${CFG.floor}F</span><b>クリア</b><span>${nextF?'次の階が開いた':'塔を制覇した！'}</span></div>`;
   }
+  let gr='';
+  if(S.moves&&(isLocal()||w===0)){
+    const n=S.moves[w],g=gradeOf(n),key=CFG.mode==='tower'?'t'+CFG.floor:CFG.mode;
+    const isBest=!isLocal()&&better(g,BEST[key]);
+    if(isBest){BEST[key]=g;store.set(GKEY,JSON.stringify(BEST))}
+    gr=`<div class="grade g${g}"><b>${g}</b><span>クリア評価<br>${n}手で勝利${isBest?'<br><em>自己ベスト！</em>':BEST[key]?`<br>ベスト ${BEST[key]}`:''}</span></div>`;
+  }
   const head=isLocal()?`${nm[w]}の勝ち`:w===0?'あなたの勝ち':'あなたの負け';
   const again=nextF?`${nextF.floor}F ${nextF.name}へ`:CFG.mode==='tower'?'もう一度挑戦':isLocal()?'もう一度対戦':'もう一度積む';
   const o=document.createElement('div');o.className='overlay';
-  o.innerHTML=`<div class="dlg"><h2>${head}</h2><div>${why}</div>${rt}${tw}
+  o.innerHTML=`<div class="dlg"><h2>${head}</h2><div>${why}</div>${gr}${rt}${tw}
   <button class="big" id="again">${again}</button>
   ${CFG.mode==='tower'?'<button class="big alt" id="tw">塔へ戻る</button>':''}<button class="big alt" id="close">盤面を見る</button></div>`;
   document.body.appendChild(o);
