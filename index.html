@@ -129,7 +129,11 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .diff button.on{background:var(--gold);color:#1b120b}
 .diff button.on.d-hard{background:#ff8a3d}.diff button.on.d-hc{background:var(--red);color:#fff}
 .mute{position:fixed;top:10px;right:10px;z-index:8;height:40px;min-width:64px;border:0;border-radius:20px;background:#3a2c20cc;color:var(--ink);font:800 13px "M PLUS Rounded 1c";cursor:pointer;box-shadow:0 2px 0 #000}
-.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.plist{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.plist button{height:56px;border:0;border-radius:10px;background:#3a2c20;color:var(--ink);font:400 18px 'Dela Gothic One';cursor:pointer;box-shadow:0 3px 0 #000;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.plist button small{font:800 11px 'M PLUS Rounded 1c';color:var(--gold)}
+.queue{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .modes button.big{height:auto;min-height:72px;padding:8px 4px;font-size:17px;line-height:1.2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
 .modes small{font:500 12px "M PLUS Rounded 1c";opacity:.9}
 .secret{aspect-ratio:8/10;border-radius:8px;background:repeating-linear-gradient(45deg,#2b1d14 0 10px,#33241a 10px 20px);display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mute);font-size:14px;padding:10px;box-shadow:0 0 0 3px #3b2614}
@@ -372,11 +376,20 @@ const FLOORS=FNAMES.map((name,i)=>{
 });
 const ENDLESS={mode:'endless',floor:0,name:'エンドレス',skill:1,etick:200,depth:2,blunder:0,luck:0,time:15,quit:0};
 const LOCAL={mode:'local',floor:0,name:'ローカル対戦',time:15};
+/* パズル：敵の陣形と自分のブロック（駒と形）は問題ごとに固定。積み方と攻め方は自由 */
+const PLIMIT=20,PBLOCKS=7;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function genPuzzle(seed){
+  const orig=Math.random;Math.random=mulberry32(seed*2654435761>>>0);
+  try{const eg=aiBuild(),q=[];for(let i=0;i<PBLOCKS;i++)q.push(randBlock());return{eg,q}}finally{Math.random=orig}
+}
+const todaySeed=()=>{const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()};
+const puzzleCfg=n=>({mode:'puzzle',floor:0,seed:n,name:n>1e7?`今日の問題 ${Math.floor(n/100)%100}/${n%100}`:`問題${n}`,skill:1,depth:2,blunder:0,luck:0,time:0,limit:PLIMIT,quit:0});
 let CFG=ENDLESS;
 let DIFF=DIFFS.find(d=>d.id===store.get('dopagaki-diff','normal'))||DIFFS[1];
 const isLocal=()=>CFG.mode==='local';
 const NM=()=>isLocal()?['P1','P2']:['あなた','敵'];
-const modeLabel=()=>CFG.mode==='tower'?`試練の塔 ${CFG.floor}F ${CFG.name}・${DIFF.name}`:isLocal()?'ローカル対戦（1台で2人）':`エンドレス（レート ${RATE}）`;
+const modeLabel=()=>CFG.mode==='puzzle'?`パズル ${CFG.name}`:CFG.mode==='tower'?`試練の塔 ${CFG.floor}F ${CFG.name}・${DIFF.name}`:isLocal()?'ローカル対戦（1台で2人）':`エンドレス（レート ${RATE}）`;
 let S={};
 /* クリア評価：勝った側が指した手数だけで決まる（盤面の強さは無関係） */
 const GRADES=[['S',6],['A',10],['B',15],['C',22],['D',32],['E',1e9]];
@@ -393,7 +406,8 @@ function title(){
   <div class="modes">
    <button class="big" id="m-end">エンドレス<small>レート ${RATE}</small></button>
    <button class="big" id="m-tow">試練の塔<small>${CLEAR>=FLOORS.length?'制覇済み':`${CLEAR}F クリア`}</small></button>
-   <button class="big" id="m-loc">ローカル対戦<small>1台で2人</small></button></div>
+   <button class="big" id="m-loc">ローカル対戦<small>1台で2人</small></button>
+   <button class="big" id="m-puz">パズル<small>今日の問題あり</small></button></div>
   <p class="sub">${rankName(RATE)}</p>
   <div class="card"><b>あそびかた</b><ol>
   <li>8×8の盤。駒の種類も個数もランダムなブロックが降ってくる。チェスの駒も混ざる（♛はレア）</li>
@@ -404,6 +418,7 @@ function title(){
   <li>♟は前に進み斜め前を取る。敵陣で♛に成れる。♞は8方向に跳ぶ</li>
   <li>試練の塔は難易度を選べる。高いほど、敵には強い駒が、自分には弱い駒が出やすい</li>
   <li>勝つと<b>クリア評価 S〜E</b>。少ない手数で勝つほど高い（S:6手以内 A:10 B:15 C:22 D:32）</li>
+  <li>パズルは敵の陣形と自分のブロックが固定。20手以内に勝て。今日の問題は全員共通なので手数を競える</li>
   <li>ローカル対戦はP1→P2の順に積む。速く積み終わった方が先手。対局中は手番の人の向きに盤が回る</li></ol></div>
   <div class="card"><b>駒の戦力</b><div class="stats" style="justify-content:flex-start;margin-top:4px">${['FU','PO','KY','KE','GI','KI','NI','KA','HI','QU'].map(t=>`<span>${KJ[t]}<b>${VAL[t]}</b></span>`).join('')}</div>
   <p style="margin:8px 0 0;font-size:14px;color:var(--mute)">エンドレスはレート戦。自陣の駒の合計が戦力で、戦力が低い陣形で強い陣形に勝つと大きくレートが上がる。負けたときはその逆。投了と爆発も負け。</p></div>`;
@@ -414,6 +429,20 @@ function title(){
   document.getElementById('m-end').onclick=()=>{sfx('click');startBuild(ENDLESS)};
   document.getElementById('m-tow').onclick=()=>{sfx('click');towerScreen()};
   document.getElementById('m-loc').onclick=()=>{sfx('click');startBuild(LOCAL)};
+  document.getElementById('m-puz').onclick=()=>{sfx('click');puzzleScreen()};
+}
+function puzzleScreen(){
+  stopTimer();stopClock();clearOverlays();
+  const t=todaySeed(),tb=BEST['p'+t];
+  const cells=Array.from({length:30},(_,i)=>{const b=BEST['p'+(i+1)];return `<button data-p="${i+1}">${i+1}<small>${b?b.g+' '+b.n+'手':'—'}</small></button>`}).join('');
+  app.innerHTML=`<h1 class="s">パズル</h1>
+  <p class="sub">敵の陣形と、降ってくる${PBLOCKS}個のブロックは問題ごとに固定。どこに積むか、どう攻めるかは自由。${PLIMIT}手以内に王とキングを両方取れ。敵の受け方も毎回同じなので、みんなで手数を競える。</p>
+  <button class="big" id="today">今日の問題（${Math.floor(t/100)%100}/${t%100}）${tb?` ベスト ${tb.g}・${tb.n}手`:''}</button>
+  <div class="plist">${cells}</div>
+  <button class="big alt" id="back">タイトルへ</button>`;
+  document.getElementById('today').onclick=()=>{sfx('click');startBuild(puzzleCfg(t))};
+  app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{sfx('click');startBuild(puzzleCfg(+b.dataset.p))});
+  document.getElementById('back').onclick=title;
 }
 function towerScreen(){
   stopTimer();stopClock();clearOverlays();
@@ -438,10 +467,12 @@ function startBuild(cfg){
   stopTimer();stopClock();clearOverlays();
   S={g:newWell(),eg:newWell(),next:randBlock(0),cur:null,ecur:null,phase:'build',done:[false,false],firstDone:null,firstWhy:'先に積み終わった側が先手',
      chk:[false,false],eFlash:new Set(),speed:600,etick:CFG.etick||200,note:'',pside:0,t0:Date.now(),btime:[0,0]};
+  const puz=CFG.mode==='puzzle';
+  if(puz){const P=genPuzzle(CFG.seed);S.eg=P.eg;S.queue=P.q;S.next=S.queue.shift();S.done[1]=true}
   spawn();
   const nm=NM();
   app.innerHTML=`<h1 class="s">ドパガキ将棋</h1><p class="sub">${modeLabel()}</p>
-  <div class="bar"><span>次 </span><span class="next" id="nx"></span><span>速さ <b id="spd">1</b></span></div>
+  <div class="bar"><span>次 </span><span class="next" id="nx"></span><span>${CFG.mode==="puzzle"?"残り":"速さ"} <b id="spd">1</b></span></div>
   <div class="vs">
    <div class="side"><div class="bar"><span id="pname">${isLocal()?'P1 が積む':nm[0]}</span><span>駒<b id="cnt">0</b></span></div><div class="frame" id="fr"><div class="grid" id="well"></div></div></div>
    <div class="side foe"><div class="bar"><span>${isLocal()?'相手':nm[1]}<span id="est"></span></span><span>${isLocal()?'':'駒<b id="ecnt">0</b>'}</span></div>
@@ -456,12 +487,12 @@ function startBuild(cfg){
    <button class="k go" data-a="X" aria-label="落とす">⤓</button></div>`;
   app.querySelectorAll('[data-a]').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();act(b.dataset.a)}));
   renderWell();sfx('start');
-  S.timer=setTimeout(tickP,S.speed);
-  if(!isLocal())S.etimer=setTimeout(tickE,S.etick);
+  if(!puz)S.timer=setTimeout(tickP,S.speed);
+  if(!isLocal()&&!puz)S.etimer=setTimeout(tickE,S.etick);
 }
 function tickP(){if(S.phase!=='build'||S.done[S.pside]||S.handoff)return;act('D',true);S.timer=setTimeout(tickP,S.speed)}
 function tickE(){if(S.phase!=='build'||S.done[1])return;enemyStep();if(S.phase==='build'&&!S.done[1])S.etimer=setTimeout(tickE,S.etick)}
-function spawn(){const b=S.next;S.next=randBlock(S.pside);S.cur={cells:b,x:Math.floor((W-bw(b))/2),y:0}}
+function spawn(){const b=S.next;if(!b){S.cur=null;return false}S.next=CFG.mode==='puzzle'?(S.queue.shift()||null):randBlock(S.pside);S.cur={cells:b,x:Math.floor((W-bw(b))/2),y:0};return true}
 function stopTimer(){clearTimeout(S.timer);clearTimeout(S.etimer);S.timer=S.etimer=null}
 function afterLock(){if(isLocal())return;const B=combine(S.g,S.eg),h=[{},{}];const was=S.chk[0];S.chk=[attacked(B,h,0),attacked(B,h,1)];if(S.chk[0]&&!was)sfx('danger')}
 function doneBuild(who){
@@ -505,7 +536,7 @@ function act(a,auto){
       S.speed=Math.max(150,S.speed-20);
       afterLock();
       if(res.over){clearTimeout(S.timer);S.timer=null;S.cur=null;sfx('done');S.btime[S.pside]=Date.now()-S.t0;if(playerDone())return}
-      else spawn();
+      else if(!spawn()){S.btime[S.pside]=Date.now()-S.t0;sfx('done');if(playerDone())return}
     }
   }
   renderWell();
@@ -551,18 +582,19 @@ function renderWell(){
   if(!isLocal()){
     document.getElementById('ewell').innerHTML=wellHTML(S.eg,S.done[1]?null:S.ecur,1,false,S.eFlash,S.chk[1]);
     document.getElementById('ecnt').textContent=count(S.eg,1);
-    document.getElementById('est').textContent=S.done[1]?' 終了':'';
+    document.getElementById('est').textContent=CFG.mode==='puzzle'?'（固定）':S.done[1]?' 終了':'';
   }
   S.eFlash=new Set();
   document.getElementById('cnt').textContent=count(pWell(),ps);
-  document.getElementById('spd').textContent=Math.round((600-S.speed)/20)+1;
-  const n=S.next,w=bw(n),h=bh(n),m=[];
+  document.getElementById('spd').textContent=CFG.mode==='puzzle'?(S.queue.length+(S.next?1:0)+(S.cur&&!S.done[ps]?1:0))+'個':Math.round((600-S.speed)/20)+1;
+  const n=S.next||[{x:0,y:0,t:'FU'}],w=bw(n),h=bh(n),m=[];
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=n.find(q=>q.x===x&&q.y===y);m.push(k?`<span class="${CH.has(k.t)?'c':''}">${KJ[k.t]}</span>`:'<i></i>')}
-  document.getElementById('nx').innerHTML=S.done[ps]?'—':`<span class="mini" style="grid-template-columns:repeat(${w},22px)">${m.join('')}</span>`;
+  document.getElementById('nx').innerHTML=S.done[ps]||!S.next?'—':`<span class="mini" style="grid-template-columns:repeat(${w},22px)">${m.join('')}</span>`;
   const msg=document.getElementById('msg');
   let t='',hot=true;
   if(!isLocal()&&S.chk[0])t='王かキングが狙われてる！ 先手を取られると危ない';
   else if(!isLocal()&&S.chk[1])t='敵の王を狙えてる！ 先に積み終われば先手';
+  else if(CFG.mode==='puzzle'&&!S.done[ps]){t='自分のペースで積もう（勝手には落ちない）';hot=false}
   else if(S.done[ps]){t=isLocal()?'積み終わり！':'積み終わり！ 敵を待っています…';hot=false}
   msg.textContent=t;msg.className='msg'+(hot?' hot':'');
 }
@@ -610,7 +642,7 @@ function startBattle(){
   <div class="hand" id="htop"></div>
   <div class="frame"><div class="grid" id="board"></div></div>
   <div class="hand" id="hbot"></div>
-  <div class="cl">残り<div class="clock" id="clk"><i></i></div><b id="clkn">${CFG.time}.0</b></div>
+  ${CFG.time?`<div class="cl">残り<div class="clock" id="clk"><i></i></div><b id="clkn">${CFG.time}.0</b></div>`:""}
   <div class="msg" id="msg"></div>
   <div class="ev" id="ev"></div>
   <div id="foot"></div>`;
@@ -643,8 +675,8 @@ function renderBattle(){
   const msg=document.getElementById('msg'),foot=document.getElementById('foot');
   if(S.phase==='reveal'){
     msg.className='msg';msg.textContent='陣形が完成！';
-    const info=S.stake?`勝てば<b>+${S.stake.win}</b> 負ければ<b>−${S.stake.lose}</b>（レート${RATE}）`:CFG.mode==='tower'?`${CFG.floor}F ${CFG.name}：${CFG.txt}`:'1台を交互に持って対局';
-    foot.innerHTML=`<div class="card"><div class="stats"><span>${nm[0]}：${S.tally[0]}</span></div><div class="stats" style="margin-top:4px"><span>${nm[1]}：${S.tally[1]}</span></div><div class="stats" style="margin-top:8px"><span>戦力 ${nm[0]}<b>${S.pow[0]}</b> 対 ${nm[1]}<b>${S.pow[1]}</b></span></div><div class="stats" style="margin-top:4px"><span>${info}</span></div></div><div style="height:10px"></div><button class="big" id="go">対局開始（${nm[S.first]}が先手）</button><p class="sub" style="margin-top:6px">${S.firstWhy}。1手${CFG.time}秒！</p>`;
+    const info=CFG.mode==='puzzle'?`${CFG.limit}手以内に王とキングを両方取れ。敵の受けは毎回同じ`:S.stake?`勝てば<b>+${S.stake.win}</b> 負ければ<b>−${S.stake.lose}</b>（レート${RATE}）`:CFG.mode==='tower'?`${CFG.floor}F ${CFG.name}：${CFG.txt}`:'1台を交互に持って対局';
+    foot.innerHTML=`<div class="card"><div class="stats"><span>${nm[0]}：${S.tally[0]}</span></div><div class="stats" style="margin-top:4px"><span>${nm[1]}：${S.tally[1]}</span></div><div class="stats" style="margin-top:8px"><span>戦力 ${nm[0]}<b>${S.pow[0]}</b> 対 ${nm[1]}<b>${S.pow[1]}</b></span></div><div class="stats" style="margin-top:4px"><span>${info}</span></div></div><div style="height:10px"></div><button class="big" id="go">対局開始（${nm[S.first]}が先手）</button><p class="sub" style="margin-top:6px">${CFG.mode==='puzzle'?'あなたが先手。持ち時間なし':`${S.firstWhy}。1手${CFG.time}秒！`}</p>`;
     document.getElementById('go').onclick=()=>{
       S.phase='battle';S.turn=S.first;S.view=isLocal()?S.turn:0;sfx('start');
       if(!legal(S.B,S.hands,S.first).length)return finish(1-S.first,'開始時点で動ける駒がなかった');
@@ -654,11 +686,11 @@ function renderBattle(){
     return;
   }
   if(S.phase==='end'){
-    foot.innerHTML=`<div class="row2"><button class="big" id="again2">${CFG.mode==='tower'?'塔へ戻る':'もう一度'}</button><button class="big alt" id="ttl">タイトルへ</button></div>`;
-    document.getElementById('again2').onclick=()=>CFG.mode==='tower'?towerScreen():startBuild(CFG);
+    foot.innerHTML=`<div class="row2"><button class="big" id="again2">${CFG.mode==='tower'?'塔へ戻る':CFG.mode==='puzzle'?'問題一覧へ':'もう一度'}</button><button class="big alt" id="ttl">タイトルへ</button></div>`;
+    document.getElementById('again2').onclick=()=>CFG.mode==='tower'?towerScreen():CFG.mode==='puzzle'?puzzleScreen():startBuild(CFG);
     document.getElementById('ttl').onclick=title;
   }else{
-    foot.innerHTML='<button class="big alt" id="quit">投了する</button>';
+    foot.innerHTML=`<button class="big alt" id="quit">${CFG.mode==='puzzle'?'あきらめる':'投了する'}</button>`;
     document.getElementById('quit').onclick=()=>{
       if(isLocal())return finish(1-S.turn,`${nm[S.turn]}が投了した`);
       finish(1,'投了した');
@@ -666,6 +698,7 @@ function renderBattle(){
     let t;
     if(S.human[S.turn])t=`${isLocal()?nm[S.turn]+'の番':'あなたの番'}${ck.size?'　王が狙われてる！':''}`;
     else t='敵が考え中…';
+    if(CFG.mode==='puzzle')t+=`（残り${CFG.limit-S.moves[0]}手）`;
     msg.className='msg'+(ck.size?' hot':'');msg.textContent=(S.note?S.note+'　':'')+t;
   }
   bd.onclick=e=>{const cell=e.target.closest('.cell');if(cell)tap(+cell.dataset.i)};
@@ -696,7 +729,7 @@ function aiMove(){
   let best=null,bv=-1e9;
   for(const m of ms){
     const u=apply(B,hands,1,m);
-    const v=killed(B,u,1)?1e6:-search(B,hands,0,CFG.depth-1,-1e9,1e9)+Math.random()*.5;
+    const v=killed(B,u,1)?1e6:-search(B,hands,0,CFG.depth-1,-1e9,1e9)+(CFG.mode==='puzzle'?0:Math.random()*.5);
     undo(B,hands,1,m,u);
     if(v>bv){bv=v;best=m}
   }
@@ -708,7 +741,8 @@ function doMove(s,m){
   const nm=NM(),u=apply(S.B,S.hands,s,m);S.moves[s]++;
   sfx(u.cap?'cap':'koma');if(m.pr)setTimeout(()=>sfx('prom'),80);
   S.last=[m.tr,m.tc];S.sel=null;S.turn=1-s;
-  if(killed(S.B,u,s))return finish(s,isLocal()?`${nm[s]}が王もキングも取った！`:s===0?'王もキングも取った！':'王もキングも取られた…');
+  if(killed(S.B,u,s))return finish(s,CFG.mode==='puzzle'?`${S.moves[0]}手で王とキングを取った！`:isLocal()?`${nm[s]}が王もキングも取った！`:s===0?'王もキングも取った！':'王もキングも取られた…');
+  if(CFG.mode==='puzzle'&&s===0&&S.moves[0]>=CFG.limit)return finish(1,`${CFG.limit}手以内に取りきれなかった`);
   S.note=u.cap&&ROYAL.has(u.cap.t)?`${nm[1-s]}の${u.cap.t==='OU'?'王':'キング'}が取られた！ 残り1枚`:'';
   if(!legal(S.B,S.hands,1-s).length)return finish(s,'相手が動けなくなった');
   if(attacked(S.B,S.hands,S.turn))setTimeout(()=>sfx('danger'),120);
@@ -719,7 +753,7 @@ function doMove(s,m){
 }
 /* 持ち時間 */
 function startClock(){
-  stopClock();S.T=CFG.time*1000;S.deadline=Date.now()+S.T;S.lastSec=99;
+  stopClock();if(!CFG.time)return;S.T=CFG.time*1000;S.deadline=Date.now()+S.T;S.lastSec=99;
   S.clock=setInterval(()=>{
     const left=Math.max(0,S.deadline-Date.now()),bar=document.getElementById('clk'),num=document.getElementById('clkn');
     if(bar){bar.firstChild.style.width=left/S.T*100+'%';bar.className='clock'+(left<5000?' low':'')}
@@ -756,19 +790,26 @@ function finish(w,why){
   let gr='';
   if(S.moves&&(isLocal()||w===0)){
     const n=S.moves[w],g=gradeOf(n),key=CFG.mode==='tower'?'t'+CFG.floor:CFG.mode;
-    const isBest=!isLocal()&&better(g,BEST[key]);
-    if(isBest){BEST[key]=g;store.set(GKEY,JSON.stringify(BEST))}
-    gr=`<div class="grade g${g}"><b>${g}</b><span>クリア評価<br>${n}手で勝利${isBest?'<br><em>自己ベスト！</em>':BEST[key]?`<br>ベスト ${BEST[key]}`:''}</span></div>`;
+    let isBest;
+    if(CFG.mode==='puzzle'){const pk='p'+CFG.seed,ob=BEST[pk];isBest=!ob||n<ob.n;if(isBest){BEST[pk]={g,n};store.set(GKEY,JSON.stringify(BEST))}
+      S.share=`ドパガキ将棋 パズル ${CFG.name}\n${n}手でクリア 評価${g}\n${location.href.split('#')[0]}`}
+    else{isBest=!isLocal()&&better(g,BEST[key]);if(isBest){BEST[key]=g;store.set(GKEY,JSON.stringify(BEST))}}
+    gr=`<div class="grade g${g}"><b>${g}</b><span>クリア評価<br>${n}手で勝利${isBest?'<br><em>自己ベスト！</em>':CFG.mode==='puzzle'?`<br>ベスト ${BEST['p'+CFG.seed].n}手`:BEST[key]?`<br>ベスト ${BEST[key]}`:''}</span></div>`;
   }
   const head=isLocal()?`${nm[w]}の勝ち`:w===0?'あなたの勝ち':'あなたの負け';
-  const again=nextF?`${nextF.floor}F ${nextF.name}へ`:CFG.mode==='tower'?'もう一度挑戦':isLocal()?'もう一度対戦':'もう一度積む';
+  const nextP=CFG.mode==='puzzle'&&CFG.seed<30?puzzleCfg(CFG.seed+1):null;
+  const again=nextF?`${nextF.floor}F ${nextF.name}へ`:CFG.mode==='puzzle'?'もう一度（手数を縮める）':CFG.mode==='tower'?'もう一度挑戦':isLocal()?'もう一度対戦':'もう一度積む';
   const o=document.createElement('div');o.className='overlay';
   o.innerHTML=`<div class="dlg"><h2>${head}</h2><div>${why}</div>${gr}${rt}${tw}
   <button class="big" id="again">${again}</button>
+  ${S.share&&w===0&&CFG.mode==='puzzle'?'<button class="big" id="share">結果をコピー</button>':''}${nextP?`<button class="big alt" id="np">次の問題（${nextP.name}）</button>`:''}${CFG.mode==='puzzle'?'<button class="big alt" id="pl">問題一覧へ</button>':''}
   ${CFG.mode==='tower'?'<button class="big alt" id="tw">塔へ戻る</button>':''}<button class="big alt" id="close">盤面を見る</button></div>`;
   document.body.appendChild(o);
   o.querySelector('#again').onclick=()=>{o.remove();startBuild(nextF||CFG)};
   o.querySelector('#close').onclick=()=>o.remove();
+  const sb=o.querySelector('#share');if(sb)sb.onclick=()=>{try{navigator.clipboard.writeText(S.share).then(()=>sb.textContent='コピーした！ 友達に送ろう',()=>sb.textContent='コピーできなかった')}catch(e){sb.textContent='コピーできなかった'}};
+  const npb=o.querySelector('#np');if(npb)npb.onclick=()=>{o.remove();startBuild(nextP)};
+  const plb=o.querySelector('#pl');if(plb)plb.onclick=()=>{o.remove();puzzleScreen()};
   const twb=o.querySelector('#tw');if(twb)twb.onclick=()=>{o.remove();towerScreen()};
 }
 title();
