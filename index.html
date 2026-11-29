@@ -122,6 +122,12 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .grade.gD b,.grade.gE b{color:var(--mute);text-shadow:2px 2px 0 #000}
 .gb{font:400 22px/1 "Dela Gothic One";font-style:normal;color:var(--gold)}
 .gb.gS{color:#fff;text-shadow:2px 2px 0 var(--red)}
+.diffwrap{display:flex;flex-direction:column;gap:6px;align-items:center;background:var(--panel);border-radius:14px;padding:10px}
+.diffwrap>span{font-size:13px;color:var(--mute)}.diffwrap small{font-size:13px;color:var(--mute)}
+.diff{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;width:100%}
+.diff button{height:44px;border:0;border-radius:10px;background:#3a2c20;color:var(--ink);font:800 14px "M PLUS Rounded 1c";cursor:pointer;box-shadow:0 3px 0 #000}
+.diff button.on{background:var(--gold);color:#1b120b}
+.diff button.on.d-hard{background:#ff8a3d}.diff button.on.d-hc{background:var(--red);color:#fff}
 .mute{position:fixed;top:10px;right:10px;z-index:8;height:40px;min-width:64px;border:0;border-radius:20px;background:#3a2c20cc;color:var(--ink);font:800 13px "M PLUS Rounded 1c";cursor:pointer;box-shadow:0 2px 0 #000}
 .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .modes button.big{height:auto;min-height:72px;padding:8px 4px;font-size:17px;line-height:1.2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
@@ -138,7 +144,9 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 const N=8,W=8,H=10,LIM=7,KCOL=4;
 const ROYAL=new Set(['OU','KG']);
 const TYPES=['FU','KY','KE','GI','KI','KA','HI','NI','PO','QU'];
-const POOL=[].concat(...['FU','KY','KE','GI','KI','KA','HI'].map(t=>Array(10).fill(t)),Array(6).fill('NI'),Array(6).fill('PO'),Array(2).fill('QU'));
+const BASEW={FU:10,KY:10,KE:10,GI:10,KI:10,KA:10,HI:10,NI:6,PO:6,QU:2};
+/* 難易度：b>0 なら強い駒が出やすく、b<0 なら弱い駒が出やすい */
+const DIFFS=[{id:'easy',name:'イージー',p:.5,e:-.5,txt:'自分に強い駒、敵に弱い駒'},{id:'normal',name:'ノーマル',p:0,e:0,txt:'どちらも同じ確率'},{id:'hard',name:'ハード',p:-.5,e:.6,txt:'敵に強い駒、自分に弱い駒'},{id:'hc',name:'ハードコア',p:-1,e:1.2,txt:'敵は大駒だらけ、自分は歩だらけ'}];
 const CH=new Set(['NI','PO','QU','KG']);
 const VS='︎';
 const KJ={FU:'歩',KY:'香',KE:'桂',GI:'銀',KI:'金',KA:'角',HI:'飛',NI:'♞'+VS,PO:'♟'+VS,QU:'♛'+VS,KG:'♚'+VS};
@@ -208,11 +216,17 @@ drawMute();
 
 /* ================= 落ち物の井戸 ================= */
 function newWell(){const g=Array.from({length:H},()=>Array(W).fill(null));g[H-1][KCOL]={t:'OU',o:-1,p:false};g[H-1][KCOL-1]={t:'KG',o:-1,p:false};return g}
-function randBlock(){
+function pickType(b){
+  let sum=0;const w=TYPES.map(t=>{const x=BASEW[t]*Math.pow(VAL[t]/6,b);sum+=x;return x});
+  let r=Math.random()*sum;for(let i=0;i<TYPES.length;i++){r-=w[i];if(r<=0)return TYPES[i]}return 'FU';
+}
+const biasOf=side=>side===undefined||CFG.mode==='local'?0:side===0?DIFF.p:DIFF.e;
+function randBlock(side){
+  const b=biasOf(side);
   const r=Math.random(),n=r<.2?1:r<.45?2:r<.75?3:4;
   const cs=[[0,0]];
   while(cs.length<n){const [x,y]=cs[R(cs.length)],d=[[1,0],[-1,0],[0,1],[0,-1]][R(4)],nx=x+d[0],ny=y+d[1];if(!cs.some(c=>c[0]===nx&&c[1]===ny))cs.push([nx,ny])}
-  return norm(cs.map(([x,y])=>({x,y,t:POOL[R(POOL.length)]})));
+  return norm(cs.map(([x,y])=>({x,y,t:pickType(b)})));
 }
 function norm(cells){const mx=Math.min(...cells.map(c=>c.x)),my=Math.min(...cells.map(c=>c.y));return cells.map(c=>({x:c.x-mx,y:c.y-my,t:c.t}))}
 const rot=cells=>norm(cells.map(c=>({x:-c.y,y:c.x,t:c.t})));
@@ -359,9 +373,10 @@ const FLOORS=FNAMES.map((name,i)=>{
 const ENDLESS={mode:'endless',floor:0,name:'エンドレス',skill:1,etick:200,depth:2,blunder:0,luck:0,time:15,quit:0};
 const LOCAL={mode:'local',floor:0,name:'ローカル対戦',time:15};
 let CFG=ENDLESS;
+let DIFF=DIFFS.find(d=>d.id===store.get('dopagaki-diff','normal'))||DIFFS[1];
 const isLocal=()=>CFG.mode==='local';
 const NM=()=>isLocal()?['P1','P2']:['あなた','敵'];
-const modeLabel=()=>CFG.mode==='tower'?`試練の塔 ${CFG.floor}F ${CFG.name}`:isLocal()?'ローカル対戦（1台で2人）':`エンドレス（レート ${RATE}）`;
+const modeLabel=()=>CFG.mode==='tower'?`試練の塔 ${CFG.floor}F ${CFG.name}・${DIFF.name}`:isLocal()?'ローカル対戦（1台で2人）':`エンドレス（レート ${RATE}）・${DIFF.name}`;
 let S={};
 /* クリア評価：勝った側が指した手数だけで決まる（盤面の強さは無関係） */
 const GRADES=[['S',6],['A',10],['B',15],['C',22],['D',32],['E',1e9]];
@@ -374,6 +389,7 @@ function title(){
   stopTimer();stopClock();clearOverlays();
   app.innerHTML=`<h1>ドパガキ将棋</h1><p class="sub">駒が降ってくる。積んだ形がそのまま陣形。</p>
   <div class="frame"><div class="grid" id="demo"></div></div>
+  <div class="diffwrap"><span>難易度</span><div class="diff">${DIFFS.map(d=>`<button class="${d.id===DIFF.id?'on':''} d-${d.id}" data-df="${d.id}" aria-pressed="${d.id===DIFF.id}">${d.name}</button>`).join('')}</div><small>${DIFF.txt}（エンドレスと塔）</small></div>
   <div class="modes">
    <button class="big" id="m-end">エンドレス<small>レート ${RATE}</small></button>
    <button class="big" id="m-tow">試練の塔<small>${CLEAR>=FLOORS.length?'制覇済み':`${CLEAR}F クリア`}</small></button>
@@ -386,6 +402,7 @@ function title(){
   <li>両方積み終わったら対局。先に積み終わった方が先手</li>
   <li>対局は<b>1手15秒</b>（塔の上の階は短い）。過ぎると<b>爆発して負け</b></li>
   <li>♟は前に進み斜め前を取る。敵陣で♛に成れる。♞は8方向に跳ぶ</li>
+  <li>難易度が高いほど、敵には強い駒が、自分には弱い駒が出やすい</li>
   <li>勝つと<b>クリア評価 S〜E</b>。少ない手数で勝つほど高い（S:6手以内 A:10 B:15 C:22 D:32）</li>
   <li>ローカル対戦はP1→P2の順に積む。速く積み終わった方が先手。対局中は手番の人の向きに盤が回る</li></ol></div>
   <div class="card"><b>駒の戦力</b><div class="stats" style="justify-content:flex-start;margin-top:4px">${['FU','PO','KY','KE','GI','KI','NI','KA','HI','QU'].map(t=>`<span>${KJ[t]}<b>${VAL[t]}</b></span>`).join('')}</div>
@@ -393,6 +410,7 @@ function title(){
   const demo=aiBuild(),d=[];
   for(let r=0;r<N;r++)for(let c=0;c<N;c++){const p=r>=5?demo[LIM+r-5][c]:null;d.push(`<div class="cell ${r>=5?'zone':''}">${p?koma({...p,o:0}):''}</div>`)}
   document.getElementById('demo').innerHTML=d.join('');
+  app.querySelectorAll('[data-df]').forEach(b=>b.onclick=()=>{DIFF=DIFFS.find(d=>d.id===b.dataset.df);store.set('dopagaki-diff',DIFF.id);sfx('click');title()});
   document.getElementById('m-end').onclick=()=>{sfx('click');startBuild(ENDLESS)};
   document.getElementById('m-tow').onclick=()=>{sfx('click');towerScreen()};
   document.getElementById('m-loc').onclick=()=>{sfx('click');startBuild(LOCAL)};
@@ -418,7 +436,7 @@ const pWell=()=>S.pside===0?S.g:S.eg;
 function startBuild(cfg){
   if(cfg&&cfg.mode)CFG=cfg;
   stopTimer();stopClock();clearOverlays();
-  S={g:newWell(),eg:newWell(),next:randBlock(),cur:null,ecur:null,phase:'build',done:[false,false],firstDone:null,firstWhy:'先に積み終わった側が先手',
+  S={g:newWell(),eg:newWell(),next:randBlock(0),cur:null,ecur:null,phase:'build',done:[false,false],firstDone:null,firstWhy:'先に積み終わった側が先手',
      chk:[false,false],eFlash:new Set(),speed:600,etick:CFG.etick||200,note:'',pside:0,t0:Date.now(),btime:[0,0]};
   spawn();
   const nm=NM();
@@ -443,7 +461,7 @@ function startBuild(cfg){
 }
 function tickP(){if(S.phase!=='build'||S.done[S.pside]||S.handoff)return;act('D',true);S.timer=setTimeout(tickP,S.speed)}
 function tickE(){if(S.phase!=='build'||S.done[1])return;enemyStep();if(S.phase==='build'&&!S.done[1])S.etimer=setTimeout(tickE,S.etick)}
-function spawn(){const b=S.next;S.next=randBlock();S.cur={cells:b,x:Math.floor((W-bw(b))/2),y:0}}
+function spawn(){const b=S.next;S.next=randBlock(S.pside);S.cur={cells:b,x:Math.floor((W-bw(b))/2),y:0}}
 function stopTimer(){clearTimeout(S.timer);clearTimeout(S.etimer);S.timer=S.etimer=null}
 function afterLock(){if(isLocal())return;const B=combine(S.g,S.eg),h=[{},{}];const was=S.chk[0];S.chk=[attacked(B,h,0),attacked(B,h,1)];if(S.chk[0]&&!was)sfx('danger')}
 function doneBuild(who){
@@ -457,8 +475,8 @@ function enemyStep(){
   if(S.phase!=='build'||S.done[1])return;
   const e=S.ecur;
   if(!e){
-    let b=randBlock();
-    for(let i=0;i<CFG.luck;i++){const c=randBlock();if(bval(c)>bval(b))b=c}
+    let b=randBlock(1);
+    for(let i=0;i<CFG.luck;i++){const c=randBlock(1);if(bval(c)>bval(b))b=c}
     const best=aiChoose(S.eg,S.g,b,CFG.skill);
     if(!best){if(doneBuild(1))return;renderWell();return}
     S.ecur={cells:best.cells,x:Math.floor((W-bw(best.cells))/2),y:0,tx:best.x};
@@ -501,7 +519,7 @@ function playerDone(){
     o.innerHTML=`<div class="dlg"><h2>P1 積み終わり</h2><div>${(S.btime[0]/1000).toFixed(1)}秒・駒${count(S.g,0)}枚</div><div>スマホを<b>P2</b>に渡してください。<br>P1は画面を見ないこと。</div><button class="big" id="p2go">P2 スタート</button></div>`;
     document.body.appendChild(o);
     o.querySelector('#p2go').onclick=()=>{
-      o.remove();S.handoff=false;S.pside=1;S.speed=600;S.next=randBlock();spawn();S.t0=Date.now();
+      o.remove();S.handoff=false;S.pside=1;S.speed=600;S.next=randBlock(1);spawn();S.t0=Date.now();
       document.getElementById('pname').textContent='P2 が積む';
       renderWell();sfx('start');S.timer=setTimeout(tickP,S.speed);
     };
