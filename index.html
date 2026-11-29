@@ -220,7 +220,7 @@ function pickType(b){
   let sum=0;const w=TYPES.map(t=>{const x=BASEW[t]*Math.pow(VAL[t]/6,b);sum+=x;return x});
   let r=Math.random()*sum;for(let i=0;i<TYPES.length;i++){r-=w[i];if(r<=0)return TYPES[i]}return 'FU';
 }
-const biasOf=side=>side===undefined||CFG.mode==='local'?0:side===0?DIFF.p:DIFF.e;
+const biasOf=side=>side===undefined||CFG.mode!=='tower'?0:side===0?DIFF.p:DIFF.e;
 function randBlock(side){
   const b=biasOf(side);
   const r=Math.random(),n=r<.2?1:r<.45?2:r<.75?3:4;
@@ -376,7 +376,7 @@ let CFG=ENDLESS;
 let DIFF=DIFFS.find(d=>d.id===store.get('dopagaki-diff','normal'))||DIFFS[1];
 const isLocal=()=>CFG.mode==='local';
 const NM=()=>isLocal()?['P1','P2']:['あなた','敵'];
-const modeLabel=()=>CFG.mode==='tower'?`試練の塔 ${CFG.floor}F ${CFG.name}・${DIFF.name}`:isLocal()?'ローカル対戦（1台で2人）':`エンドレス（レート ${RATE}）・${DIFF.name}`;
+const modeLabel=()=>CFG.mode==='tower'?`試練の塔 ${CFG.floor}F ${CFG.name}・${DIFF.name}`:isLocal()?'ローカル対戦（1台で2人）':`エンドレス（レート ${RATE}）`;
 let S={};
 /* クリア評価：勝った側が指した手数だけで決まる（盤面の強さは無関係） */
 const GRADES=[['S',6],['A',10],['B',15],['C',22],['D',32],['E',1e9]];
@@ -389,7 +389,7 @@ function title(){
   stopTimer();stopClock();clearOverlays();
   app.innerHTML=`<h1>ドパガキ将棋</h1><p class="sub">駒が降ってくる。積んだ形がそのまま陣形。</p>
   <div class="frame"><div class="grid" id="demo"></div></div>
-  <div class="diffwrap"><span>難易度</span><div class="diff">${DIFFS.map(d=>`<button class="${d.id===DIFF.id?'on':''} d-${d.id}" data-df="${d.id}" aria-pressed="${d.id===DIFF.id}">${d.name}</button>`).join('')}</div><small>${DIFF.txt}（エンドレスと塔）</small></div>
+  <div class="diffwrap"><span>難易度</span><div class="diff">${DIFFS.map(d=>`<button class="${d.id===DIFF.id?'on':''} d-${d.id}" data-df="${d.id}" aria-pressed="${d.id===DIFF.id}">${d.name}</button>`).join('')}</div><small>${DIFF.txt}（試練の塔のみ。エンドレスとローカルはノーマル固定）</small></div>
   <div class="modes">
    <button class="big" id="m-end">エンドレス<small>レート ${RATE}</small></button>
    <button class="big" id="m-tow">試練の塔<small>${CLEAR>=FLOORS.length?'制覇済み':`${CLEAR}F クリア`}</small></button>
@@ -402,7 +402,7 @@ function title(){
   <li>両方積み終わったら対局。先に積み終わった方が先手</li>
   <li>対局は<b>1手15秒</b>（塔の上の階は短い）。過ぎると<b>爆発して負け</b></li>
   <li>♟は前に進み斜め前を取る。敵陣で♛に成れる。♞は8方向に跳ぶ</li>
-  <li>難易度が高いほど、敵には強い駒が、自分には弱い駒が出やすい</li>
+  <li>試練の塔は難易度を選べる。高いほど、敵には強い駒が、自分には弱い駒が出やすい</li>
   <li>勝つと<b>クリア評価 S〜E</b>。少ない手数で勝つほど高い（S:6手以内 A:10 B:15 C:22 D:32）</li>
   <li>ローカル対戦はP1→P2の順に積む。速く積み終わった方が先手。対局中は手番の人の向きに盤が回る</li></ol></div>
   <div class="card"><b>駒の戦力</b><div class="stats" style="justify-content:flex-start;margin-top:4px">${['FU','PO','KY','KE','GI','KI','NI','KA','HI','QU'].map(t=>`<span>${KJ[t]}<b>${VAL[t]}</b></span>`).join('')}</div>
