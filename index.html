@@ -128,6 +128,13 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .diff button{height:44px;border:0;border-radius:10px;background:#3a2c20;color:var(--ink);font:800 14px "M PLUS Rounded 1c";cursor:pointer;box-shadow:0 3px 0 #000}
 .diff button.on{background:var(--gold);color:#1b120b}
 .diff button.on.d-hard{background:#ff8a3d}.diff button.on.d-hc{background:var(--red);color:#fff}
+#splash{position:fixed;inset:0;z-index:30;background:radial-gradient(120% 80% at 50% 40%,#3a2516 0%,#16110d 65%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:pointer;transition:opacity .5s}
+#splash b{font:400 clamp(40px,13vw,72px)/1 "Dela Gothic One",sans-serif;color:var(--gold);text-shadow:3px 3px 0 var(--red),6px 6px 0 #000;letter-spacing:.04em}
+#splash i{width:min(60vw,260px);height:3px;background:linear-gradient(90deg,transparent,var(--red),transparent)}
+#splash small{font:800 14px "M PLUS Rounded 1c";color:var(--mute);letter-spacing:.3em}
+#splash.out{opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){#splash b{animation:sp 1.1s cubic-bezier(.2,1.4,.4,1) both}#splash i{animation:spl 1s .3s both}
+@keyframes sp{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:scale(1)}}@keyframes spl{0%{transform:scaleX(0)}100%{transform:scaleX(1)}}}
 .mute{position:fixed;top:10px;right:10px;z-index:8;height:40px;min-width:64px;border:0;border-radius:20px;background:#3a2c20cc;color:var(--ink);font:800 13px "M PLUS Rounded 1c";cursor:pointer;box-shadow:0 2px 0 #000}
 .modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .plist{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
@@ -141,6 +148,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 </style>
 </head>
 <body>
+<div id="splash" role="img" aria-label="でいからうり"><b>でいからうり</b><i></i><small>presents</small></div>
 <button class="mute" id="mute" aria-label="音のオンオフ">音 ON</button>
 <div id="app"></div>
 <script>
@@ -421,7 +429,8 @@ function title(){
   <li>パズルは敵の陣形と自分のブロックが固定。20手以内に勝て。今日の問題は全員共通なので手数を競える</li>
   <li>ローカル対戦はP1→P2の順に積む。速く積み終わった方が先手。対局中は手番の人の向きに盤が回る</li></ol></div>
   <div class="card"><b>駒の戦力</b><div class="stats" style="justify-content:flex-start;margin-top:4px">${['FU','PO','KY','KE','GI','KI','NI','KA','HI','QU'].map(t=>`<span>${KJ[t]}<b>${VAL[t]}</b></span>`).join('')}</div>
-  <p style="margin:8px 0 0;font-size:14px;color:var(--mute)">エンドレスはレート戦。自陣の駒の合計が戦力で、戦力が低い陣形で強い陣形に勝つと大きくレートが上がる。負けたときはその逆。投了と爆発も負け。</p></div>`;
+  <p style="margin:8px 0 0;font-size:14px;color:var(--mute)">エンドレスはレート戦。自陣の駒の合計が戦力で、戦力が低い陣形で強い陣形に勝つと大きくレートが上がる。負けたときはその逆。投了と爆発も負け。</p></div>
+  <p class="sub">制作：でいからうり</p>`;
   const demo=aiBuild(),d=[];
   for(let r=0;r<N;r++)for(let c=0;c<N;c++){const p=r>=5?demo[LIM+r-5][c]:null;d.push(`<div class="cell ${r>=5?'zone':''}">${p?koma({...p,o:0}):''}</div>`)}
   document.getElementById('demo').innerHTML=d.join('');
@@ -813,6 +822,9 @@ function finish(w,why){
   const twb=o.querySelector('#tw');if(twb)twb.onclick=()=>{o.remove();towerScreen()};
 }
 title();
+const sp=document.getElementById('splash');
+const hideSplash=()=>{if(!sp||sp.classList.contains('out'))return;sp.classList.add('out');setTimeout(()=>sp.remove(),550)};
+if(sp){sp.addEventListener('pointerdown',hideSplash);setTimeout(hideSplash,1800)}
 }
 </script>
 </body>
